@@ -86,11 +86,27 @@ public class BfsResolverTest {
         List<ParsedDependency> directDeps = List.of(
                 new ParsedDependency("com.example", "lib-a", "1.0", "compile"),
                 new ParsedDependency("com.example", "lib-b", "1.0", "compile"));
-        ResolutionResult result = bfsResolver.resolve(directDeps, 6);
+        ResolutionResult result = bfsResolver.resolve(directDeps, 6).block();
 
-        List<VersionRequest> commonsLoggingRequests = result.versionRequest().get("commons-logging:commons-logging");
-
+        List<VersionRequest> commonsLoggingRequests =
+                result.versionRequest().get("commons-logging:commons-logging");
         assertThat(commonsLoggingRequests).hasSize(2);
         assertThat(commonsLoggingRequests).extracting(VersionRequest::version).containsExactlyInAnyOrder("1.1", "1.2");
+    }
+
+    @Test
+    void resolve_shouldUseFreshTraversalStateForEachSubscription() {
+        List<ParsedDependency> directDeps =
+                List.of(new ParsedDependency("com.example", "lib-a", "1.0", "compile"));
+        Mono<ResolutionResult> publisher = bfsResolver.resolve(directDeps, 0);
+
+        ResolutionResult first = publisher.block();
+        ResolutionResult second = publisher.block();
+
+        assertThat(first.tree()).hasSize(1);
+        assertThat(second.tree()).hasSize(1);
+        assertThat(first.versionRequest().get("com.example:lib-a")).hasSize(1);
+        assertThat(second.versionRequest().get("com.example:lib-a")).hasSize(1);
+        assertThat(second.versionRequest()).isNotSameAs(first.versionRequest());
     }
 }

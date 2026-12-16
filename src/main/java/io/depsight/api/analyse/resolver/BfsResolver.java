@@ -40,14 +40,16 @@ public class BfsResolver {
      */
     public Mono<ResolutionResult> resolve(List<ParsedDependency> directDeps, int maxDepth) {
         int cappedDepth = Math.min(maxDepth, MAX_ALLOWED_DEPTH);
-        Set<String> visited = new HashSet<>();
-        ConcurrentHashMap<String, List<VersionRequest>> versionCollector = new ConcurrentHashMap<>();
+        return Mono.defer(() -> {
+            Set<String> visited = new HashSet<>();
+            ConcurrentHashMap<String, List<VersionRequest>> versionCollector = new ConcurrentHashMap<>();
 
-        return Flux.fromIterable(directDeps)
-                .flatMap(dep -> resolveNode(dep, 0, cappedDepth, visited, versionCollector))
-                .collectList()
-                .timeout(Duration.ofSeconds(15))
-                .map(tree -> new ResolutionResult(tree, versionCollector));
+            return Flux.fromIterable(directDeps)
+                    .flatMap(dep -> resolveNode(dep, 0, cappedDepth, visited, versionCollector))
+                    .collectList()
+                    .timeout(Duration.ofSeconds(15))
+                    .map(tree -> new ResolutionResult(tree, versionCollector));
+        });
     }
 
     private Mono<DependencyNode> resolveNode(

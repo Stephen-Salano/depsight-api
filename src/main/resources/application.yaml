@@ -17,7 +17,7 @@ spring:
       include-stacktrace: never
   threads:
     virtual:
-    enabled: true
+      enabled: true
 
 # Server
 server:
