@@ -4,7 +4,6 @@ import io.depsight.api.analyse.dto.request.AnalyseRequest;
 import io.depsight.api.analyse.dto.request.MavenCooridinates;
 import io.depsight.api.analyse.dto.request.ParsedDependency;
 import io.depsight.api.analyse.dto.response.AnalysisResult;
-import io.depsight.api.analyse.dto.response.ResolutionResult;
 import io.depsight.api.analyse.parser.PomParser;
 import io.depsight.api.analyse.resolver.AnalysisOrchestrator;
 import io.depsight.api.analyse.resolver.BfsResolver;
@@ -16,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.maven.model.Model;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
 
 @Service
 @RequiredArgsConstructor
@@ -26,32 +26,28 @@ public class AnalyseServiceImpl implements AnalyseService {
     private final BfsResolver bfsResolver;
     private final AnalysisOrchestrator orchestrator;
 
+    /** (non-Javadoc)
+     * @see io.depsight.api.analyse.service.AnalyseService#analyse(io.depsight.api.analyse.dto.request.AnalyseRequest)
+     */
     @Override
-    public AnalysisResult analyse(AnalyseRequest request) {
-        // extracting the maxDepth
-        int maxDepth = Objects.requireNonNullElse(request.maxDepth(), 6);
+    public Mono<AnalysisResult> analyse(AnalyseRequest request) {
+        return Mono.defer(() -> {
+            int maxDepth = Objects.requireNonNullElse(request.maxDepth(), 6);
 
-        // extract the string and call Pom parser static method
+            log.info("Parsing Pom from request");
+            Model model = PomParser.parse(request.pomXml());
+            Map<String, String> properties = PomParser.extractProperties(model);
+            List<ParsedDependency> dependenices = PomParser.extractDependencies(model, properties);
+            MavenCooridinates cooridinates = PomParser.extractParent(model);
 
-        log.info("Parsing Pom from request");
-        Model model = PomParser.parse(request.pomXml());
+            if (cooridinates == null) {
+                return bfsResolver.resolve(dependenices, maxDepth).flatMap(orchestrator::enrichTree);
+            }
 
-        Map<String, String> properties = PomParser.extractProperties(model);
-        List<ParsedDependency> dependencies = PomParser.extractDependencies(model, properties);
-        // Get the parent from the pomXml model;
-        MavenCooridinates cooridinates = PomParser.extractParent(model);
-        if (cooridinates == null) {
-            ResolutionResult resolvedNodes = bfsResolver.resolve(dependencies, maxDepth);
-            return orchestrator
-                    .enrichTree(resolvedNodes)
-                    .block(); // NOTE: blocking becuase AnalyseService interface returns a synchronous AnalysisResult we
-            // need to call block()
-        }
-        List<ParsedDependency> resolved = parentBomResolver.resolveParent(cooridinates, dependencies);
-        ResolutionResult node = bfsResolver.resolve(resolved, maxDepth);
-        return orchestrator
-                .enrichTree(node)
-                .block(); // NOTE: blocking becuase AnalyseService interface returns a synchronous AnalysisResult,
-        // calling block()
+            return parentBomResolver
+                    .resolveParent(cooridinates, dependenices)
+                    .flatMap(resolved -> bfsResolver.resolve(resolved, maxDepth))
+                    .flatMap(orchestrator::enrichTree);
+        });
     }
 }

@@ -15,13 +15,16 @@ spring:
       include-binding-errors: never
       include-exception: false
       include-stacktrace: never
+  threads:
+    virtual:
+    enabled: true
 
 # Server
 server:
   port: 8080
   compression:
     enabled: true
-    mime-types:  application/json, application/xml, text/html, text/xml, text/plain
+    mime-types: application/json, application/xml, text/html, text/xml, text/plain
 
 #Actuator
 management:
